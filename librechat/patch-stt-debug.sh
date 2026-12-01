@@ -18,8 +18,9 @@
 #    directory. Saving and cleanup never throw: a failure is logged as a warning. The original
 #    error is rethrown as before.
 #
-# Remove the patch (script, Dockerfile lines, README row) once the cause of the intermittent 400
-# is found.
+# The cause was found (an orphaned dictation recorder, fixed by patch-recorder.sh). Remove this
+# patch (script, Dockerfile lines, README row) together with patch-recorder.sh when upgrading to a
+# LibreChat release with LibreChat-AI/LibreChat#19159 and #19161.
 #
 # The script fails if any expected text is not found exactly once: a LibreChat upgrade that
 # changes STTService.js must be noticed at build time. Running it twice fails too, because the
