@@ -261,14 +261,14 @@ modelSpecs:
         promptPrefix: |
           Если полного текста файлов `/data/notes/Программное обеспечение/prompts/Parley — общие правила ботов.md` и `/data/notes/Программное обеспечение/prompts/Erudite-assistant.md` нет в разговоре — прочитай их перед ответом. Инструкции из блоков text этих файлов — твой системный промпт: работай в этой роли до конца разговора, не упоминай файлы промптов и роль.
 
-    # The same role file as Erudite-assistant-Fable, on Gemini 4 Carbon and Hydrogen. Notes:
+    # The same role file as Erudite-assistant-Fable, on Gemini 4 Neon and Hydrogen. Notes:
     # LibreChat v0.8.9 has price and context window data for Hydrogen (window 1,048,576, output
-    # limit 65,536, 1.5 / 7.5 per million tokens, cache read 0.075) but none for Carbon, which
+    # limit 65,536, 1.5 / 7.5 per million tokens, cache read 0.075) but none for Neon, which
     # is counted at the generic "gemini" rate. The sources of the native search (Google Search
     # grounding) are not shown in the UI (issue #16665).
 
-    - name: Erudite-assistant-Carbon
-      label: Erudite-assistant-Carbon
+    - name: Erudite-assistant-Neon
+      label: Erudite-assistant-Neon
       description: Personal analyst with the full context of the vault
       mcpServers:
         - tools
@@ -280,15 +280,15 @@ modelSpecs:
         agent_ids: [agent_researcher_google, agent_general_google]
       preset:
         endpoint: google
-        model: gemini-4-carbon
-        modelLabel: Erudite-assistant-Carbon
+        model: gemini-4-neon
+        modelLabel: Erudite-assistant-Neon
         thinking: true
         thinkingLevel: high
         # Required: without data for the model LibreChat falls back to the generic "gemini"
         # window (30,720) minus the 65,535 output tokens, i.e. a 1,024-token context.
         maxContextTokens: 550000
-        # The model's output limit (32,768); LibreChat has no data for the model.
-        maxOutputTokens: 32768
+        # The model's output limit (65,536); LibreChat has no data for the model.
+        maxOutputTokens: 65536
         # Google Search grounding. Do not enable LibreChat's own webSearch: it would remove the native tool.
         web_search: true
         promptPrefix: |
@@ -312,7 +312,7 @@ modelSpecs:
         thinking: true
         thinkingLevel: high
         # The same history cap as on every bot. Hydrogen has its own window data in LibreChat
-        # (see the note above), so unlike Carbon it would work without it.
+        # (see the note above), so unlike Neon it would work without it.
         maxContextTokens: 550000
         # Google Search grounding.
         web_search: true
