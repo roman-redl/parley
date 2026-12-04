@@ -1,0 +1,142 @@
+# LibreChat v0.8.9 config. Reference: https://www.librechat.ai/docs/configuration/librechat_yaml
+version: 1.3.19
+
+cache: true
+
+# Format the server re-encodes uploaded images to (default png). With the larger resize limits
+# of librechat/patch-images.sh a phone photo saved as PNG weighs 9-11 MB, above the 5 MB per
+# image that LibreChat lets through to Anthropic; as WebP it is about 1 MB. Also applies to
+# avatars and generated images.
+imageOutputType: webp
+
+# Single MCP container with tools: files and terminal in the notes and handoff clones.
+mcpServers:
+  tools:
+    type: streamable-http
+    url: http://tools:8000/mcp
+    title: Tools
+    description: Files and terminal (git) in the notes and handoff clones
+    # The server sits on an internal network without OAuth: an explicit value disables auto-detection.
+    requiresOAuth: false
+    serverInstructions: true
+    # Milliseconds per request to the server; headroom for git push and long commands.
+    timeout: 120000
+
+  # Headless browser (Playwright MCP) for reading web pages. The server is started with
+  # --snapshot-mode none, so tool results stay small; the bot saves a page snapshot to a file
+  # in /data/web (browser_snapshot with a filename) and searches the file in the tools terminal.
+  # /data/web is the same directory in both containers.
+  playwright:
+    type: streamable-http
+    url: http://playwright:8931/mcp
+    title: Browser
+    description: Headless browser (Playwright); page snapshots are saved to files in /data/web
+    requiresOAuth: false
+    # Milliseconds per request; page navigation inside the server times out at 60 seconds.
+    timeout: 90000
+    # One MCP session (one isolated browser context, one tab) per chat request instead of one
+    # app-level connection shared by everybody: with a shared connection all chats would use the
+    # same tab, and concurrent chats would overwrite each other's page. The header is not used by
+    # the browser server; a {{LIBRECHAT_BODY_*}} placeholder in requestHeaders is what makes
+    # LibreChat treat the connection as request-scoped (created for each chat request, closed
+    # when the request ends; tool discovery omits requestHeaders). Consequence: the open page
+    # lives only within one turn; the next turn starts with an empty browser, so the bot opens
+    # the page again. Snapshot files in /data/web remain.
+    requestHeaders:
+      X-Parley-Conversation: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
+
+# LibreChat blocks requests to private addresses by default (SSRF protection).
+# The tools and playwright containers are internal compose services, so their addresses are
+# allowed explicitly.
+mcpSettings:
+  allowedAddresses:
+    - "tools:8000"
+    - "playwright:8931"
+
+# Speech-to-text: OpenAI, with its own key from .env (a project without data sharing).
+speech:
+  stt:
+    openai:
+      apiKey: "${OPENAI_STT_API_KEY}"
+      model: "gpt-transcribe"
+  speechTab:
+    speechToText:
+      engineSTT: "external"
+    textToSpeech: false
+
+# Interface: extras removed to get a Poe-like look.
+interface:
+  presets: false
+  bookmarks: false
+  multiConvo: false
+  runCode: false
+  # Must be true: it grants the WEB_SEARCH permission to the roles, and without it LibreChat
+  # silently strips the providers' native web search (web_search in the bot presets) as well.
+  # The web search button in the chat starts LibreChat's own search, which is not configured
+  # here and replaces the native tool: leave it off.
+  webSearch: true
+  fileSearch: false
+  # With modelSpecs present LibreChat hides the model selector unless this is set explicitly.
+  # Keeps the free choice of any provider model next to the bots.
+  modelSelect: true
+  # LibreChat hides the parameters panel when modelSpecs exist; keep reasoning/thinking controls.
+  parameters: true
+
+# Cap of a single tool result, in characters. A longer result is cut: head and tail are kept,
+# the middle is replaced by a "[truncated: N chars exceeded <limit> limit]" notice. A single
+# read_file of a web page (isUrl) once returned 400,000 characters (about 206k tokens) that
+# was resent with every later request of the conversation, hence the default of 40,000 in
+# `all`. The cap of an endpoint block wins over `all`.
+# anthropic and google get 500,000 as a workaround: LibreChat counts the base64 of an image
+# against this text cap. LibreChat-AI/agents PR #677 (open) gives images their own budget; after
+# upgrading to a LibreChat whose @librechat/agents includes it, drop both blocks and keep the
+# single 40,000 cap. Until then a new provider whose bots take screenshots needs its own block.
+# A screenshot from the browser tool (browser_take_screenshot without a filename) travels as
+# base64 and counts against this cap in characters, a 1280x800
+# screenshot takes up to about 400,000 of them, and a larger one is dropped from the result
+# ("[omitted 1 oversized atomic tool-content block: image_url]"). The model is billed for the
+# picture by pixels (about 1,400 tokens for 1280x800), not by the characters. The higher cap
+# also lets a large text result through, so the bot rules prevent those at the source: pages
+# are read into files and searched there, never with read_file on a URL.
+# openAI stays at 40,000 (no block, so `all` applies): the bots on it are language tutors,
+# which have no reason to search the web or read charts; a screenshot taken there is dropped.
+# Caution: chat title generation reads endpoints.all instead of a per-endpoint block, so
+# title settings added later under a specific endpoint would be ignored while `all` exists.
+endpoints:
+  all:
+    maxToolResultChars: 40000
+  anthropic:
+    maxToolResultChars: 500000
+  google:
+    maxToolResultChars: 500000
+  # Step limit of one reply (default 50). The main agent gets this many graph steps (a round of
+  # tool calls costs 2, and from 3 rounds before the end it is told to converge). A subagent gets
+  # floor(its limit / 3) model turns (3 graph steps = one turn) and loses its whole result when it
+  # runs out, with no warning. The limit of a subagent is the `recursion_limit` of its saved agent
+  # if set, else this value. The saved agents (agents/*.json) set 150, i.e. 50 turns, a margin over
+  # the 33 tool calls their prompts allow; 75 here would give only 25 turns, which tests
+  # showed to be too few. A full 50-turn run on Sonnet costs about $1.
+  # The other agents settings keep their defaults (the block is parsed with schema defaults).
+  agents:
+    recursionLimit: 75
+
+# Bots. Each bot is a model spec: a model plus an instruction (promptPrefix). The list of bots
+# is not in this file: it is personal and lives outside the repository. deploy.sh appends the
+# file named by BOTS_FILE in .env to this one and writes librechat.yaml, the file the librechat
+# container mounts (bots.example.yaml shows the format; README, section "Bots").
+# The model spec works on any endpoint: LibreChat turns it into an ephemeral agent with the
+# MCP servers listed in mcpServers.
+# New bot: add an item to the bots file and run ./deploy.sh.
+# enforce: false keeps the selection of models outside the specs available.
+modelSpecs:
+  enforce: false
+  # Providers listed here appear in the model menu next to the bots (requires
+  # interface.modelSelect: true); without it only the bots are selectable.
+  addedEndpoints:
+    - anthropic
+    - google
+    - openAI
+  # false: a new chat keeps the last selection instead of opening the first bot every time.
+  prioritize: false
+  # Must stay the last line of this file: deploy.sh (assemble.py) appends the bots after it.
+  list:

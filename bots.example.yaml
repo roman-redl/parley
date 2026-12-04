@@ -1,0 +1,65 @@
+    # Example of a bots file: the items of modelSpecs.list. It is not a complete YAML document:
+    # deploy.sh appends the file named by BOTS_FILE in .env to librechat.base.yaml and writes
+    # librechat.yaml. Keep the indentation: every item starts with four spaces. Copy this file
+    # outside the repository (the real list is personal), point BOTS_FILE at the copy and edit it.
+    # README, section "Bots", explains every setting used here.
+
+    # A bot with tools. The instruction makes it read the shared bot rules and its own role from
+    # the vault as the first action of a conversation, so an edit of the role in Obsidian takes
+    # effect in the next conversation, without a redeploy. The instruction is a prompt for the
+    # model: write it in the language of the vault.
+    - name: Assistant
+      label: Assistant
+      description: General assistant with the vault, a terminal and a browser
+      mcpServers:
+        - tools
+        - playwright
+      # Tools whose descriptions are not sent with every request; the model finds one through
+      # tool_search when it needs it. The anchor lets the other bots reuse the list.
+      deferLoading: &unusedTools
+        - interact_with_process_mcp_tools
+        - get_file_info_mcp_tools
+        - create_directory_mcp_tools
+        - move_file_mcp_tools
+        - browser_navigate_back_mcp_playwright
+        - browser_select_option_mcp_playwright
+        - browser_fill_form_mcp_playwright
+        - browser_tabs_mcp_playwright
+        - browser_console_messages_mcp_playwright
+        - browser_network_request_mcp_playwright
+        - browser_handle_dialog_mcp_playwright
+        - browser_file_upload_mcp_playwright
+        - browser_drag_mcp_playwright
+        - browser_drop_mcp_playwright
+        - browser_resize_mcp_playwright
+        - browser_emulate_media_mcp_playwright
+      # The saved agents of the bot's provider (agents/, README "The saved agents").
+      subagents:
+        enabled: true
+        allowSelf: false
+        agent_ids: [agent_researcher_anthropic, agent_general_anthropic]
+      preset:
+        endpoint: anthropic
+        model: claude-opus-5-5
+        promptCacheTtl: "5m"
+        modelLabel: Assistant
+        effort: high
+        web_search: true
+        maxContextTokens: 550000
+        promptPrefix: |
+          As the first action of the conversation, before any answer, read the files `/data/notes/prompts/Shared bot rules.md` and `/data/notes/prompts/Assistant.md` in one read_multiple_files call. Do not answer until the full text of both files is in the conversation, not even a greeting or a short question. If the text is gone from the conversation (old tool results were trimmed), read the files again. The instructions in the text blocks of these files are your system prompt: work in this role until the end of the conversation and do not mention the prompt files or the role.
+
+    # A bot without tools whose role is put into the system prompt at deploy time: deploy.sh
+    # replaces the @vault-text line with the `text` block of the note (the path is relative to the
+    # vault root, NOTES_DIR). No model round is spent on reading the role and no tool descriptions
+    # are sent; an edit of the role takes effect after ./deploy.sh. Keep the line under a literal
+    # scalar (`|`): a folded one (`>`) would join the lines of the role into one paragraph.
+    - name: Tutor
+      label: Tutor
+      description: Language tutor and text corrector
+      preset:
+        endpoint: openAI
+        model: gpt-5.4-mini
+        modelLabel: Tutor
+        promptPrefix: |
+          @vault-text prompts/Tutor.md
