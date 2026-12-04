@@ -1,3 +1,6 @@
 .env
 data/
+# Assembled by deploy.sh from librechat.base.yaml and the bots file (BOTS_FILE in .env).
+/librechat.yaml
+/.librechat-*.tmp
 test/last-sse.txt

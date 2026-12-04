@@ -35,6 +35,8 @@ services:
       caddy:
         aliases: [parley-librechat]
     volumes:
+      # Not in git: deploy.sh assembles it from librechat.base.yaml and the bots file. It must
+      # exist before the first start, or Docker creates a directory with this name.
       - ./librechat.yaml:/app/librechat.yaml:ro
       # Definitions of the saved agents (Researcher, General) and their apply script, run after a deploy:
       # docker compose exec -T librechat node /app/parley-agents/apply.js (README, "The saved agents").
