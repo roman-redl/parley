@@ -19,7 +19,8 @@
 #    error is rethrown as before.
 #
 # The cause was found (an orphaned dictation recorder, fixed by patch-recorder.sh). Remove this
-# patch (script, Dockerfile lines, README row) together with patch-recorder.sh when upgrading to a
+# patch (script, its Dockerfile lines except the chown of STTService.js, which patch-stt-keep.sh
+# also needs, and its README row) together with patch-recorder.sh when upgrading to a
 # LibreChat release with LibreChat-AI/LibreChat#19159 and #19161.
 #
 # The script fails if any expected text is not found exactly once: a LibreChat upgrade that
