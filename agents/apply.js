@@ -53,7 +53,11 @@ const FIELDS = [
 // Set per variant in `variants`; everything else in the .json is shared by all variants.
 const VARIANT_FIELDS = ['id', 'provider', 'model', 'model_parameters'];
 // The *_MODELS environment variable that lists the models LibreChat accepts per provider.
-const MODELS_ENV = { anthropic: 'ANTHROPIC_MODELS', google: 'GOOGLE_MODELS' };
+const MODELS_ENV = {
+  anthropic: 'ANTHROPIC_MODELS',
+  google: 'GOOGLE_MODELS',
+  openAI: 'OPENAI_MODELS',
+};
 
 const fail = (message) => {
   throw new Error(message);

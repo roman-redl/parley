@@ -19,15 +19,15 @@
   "category": "general",
   "variants": [
     {
-      "id": "agent_researcher_anthropic",
-      "provider": "anthropic",
-      "model": "claude-sonnet-5-5",
+      "id": "agent_researcher_openai",
+      "provider": "openAI",
+      "model": "gpt-6.2-sol",
       "model_parameters": {
-        "model": "claude-sonnet-5-5",
-        "effort": "medium",
+        "model": "gpt-6.2-sol",
+        "useResponsesApi": true,
+        "reasoning_effort": "medium",
         "web_search": true,
-        "promptCache": true,
-        "promptCacheTtl": "5m"
+        "maxContextTokens": 550000
       }
     },
     {

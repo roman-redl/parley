@@ -87,9 +87,9 @@ interface:
 # read_file of a web page (isUrl) once returned 400,000 characters (about 206k tokens) that
 # was resent with every later request of the conversation, hence the default of 40,000 in
 # `all`. The cap of an endpoint block wins over `all`.
-# anthropic and google get 500,000 as a workaround: LibreChat counts the base64 of an image
+# anthropic, google and openAI get 500,000 as a workaround: LibreChat counts the base64 of an image
 # against this text cap. LibreChat-AI/agents PR #677 (open) gives images their own budget; after
-# upgrading to a LibreChat whose @librechat/agents includes it, drop both blocks and keep the
+# upgrading to a LibreChat whose @librechat/agents includes it, drop the provider blocks and keep the
 # single 40,000 cap. Until then a new provider whose bots take screenshots needs its own block.
 # A screenshot from the browser tool (browser_take_screenshot without a filename) travels as
 # base64 and counts against this cap in characters, a 1280x800
@@ -98,14 +98,14 @@ interface:
 # picture by pixels (about 1,400 tokens for 1280x800), not by the characters. The higher cap
 # also lets a large text result through, so the bot rules prevent those at the source: pages
 # are read into files and searched there, never with read_file on a URL.
-# openAI stays at 40,000 (no block, so `all` applies): the bots on it are language tutors,
-# which have no reason to search the web or read charts; a screenshot taken there is dropped.
 # Caution: chat title generation reads endpoints.all instead of a per-endpoint block, so
 # title settings added later under a specific endpoint would be ignored while `all` exists.
 endpoints:
   all:
     maxToolResultChars: 40000
   anthropic:
+    maxToolResultChars: 500000
+  openAI:
     maxToolResultChars: 500000
   google:
     maxToolResultChars: 500000
@@ -115,7 +115,7 @@ endpoints:
   # runs out, with no warning. The limit of a subagent is the `recursion_limit` of its saved agent
   # if set, else this value. The saved agents (agents/*.json) set 150, i.e. 50 turns, a margin over
   # the 33 tool calls their prompts allow; 75 here would give only 25 turns, which tests
-  # showed to be too few. A full 50-turn run on Sonnet costs about $1.
+  # showed to be too few.
   # The other agents settings keep their defaults (the block is parsed with schema defaults).
   agents:
     recursionLimit: 75
