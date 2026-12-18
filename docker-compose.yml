@@ -30,6 +30,7 @@ services:
     networks:
       default:
       db:
+      capture:
       # Shared with playwright: LibreChat reaches the browser MCP server as playwright:8931.
       browser:
       caddy:
@@ -107,6 +108,28 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  note-capture:
+    build: ./note-capture
+    environment:
+      NOTE_CAPTURE_API_KEY: ${NOTE_CAPTURE_API_KEY:-}
+      NOTE_CAPTURE_INBOX: ${NOTE_CAPTURE_INBOX:-}
+      NOTE_CAPTURE_TRANSCRIPTS_DIR: ${NOTE_CAPTURE_TRANSCRIPTS_DIR:-}
+      NOTE_CAPTURE_TIME_ZONE: ${NOTE_CAPTURE_TIME_ZONE:-Europe/Minsk}
+      NOTE_CAPTURE_TEST_REMOTE: ${NOTE_CAPTURE_TEST_REMOTE:-}
+      GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:-}
+      GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:-}
+      GIT_COMMITTER_NAME: ${GIT_COMMITTER_NAME:-}
+      GIT_COMMITTER_EMAIL: ${GIT_COMMITTER_EMAIL:-}
+    volumes:
+      - ${NOTE_CAPTURE_SOURCE_DIR:-${NOTES_DIR}}:/data/source:ro
+      - ${TOOLS_SSH_DIR}/notes:/root/.ssh/notes:ro
+      - ${TOOLS_SSH_DIR}/config:/root/.ssh/config:ro
+      - ${TOOLS_SSH_DIR}/known_hosts:/root/.ssh/known_hosts:ro
+    networks:
+      - capture
+    logging: *logging
+    restart: unless-stopped
+
   playwright:
     # Official image, linux/arm64 included. Version is pinned; upgrades are deliberate (CLAUDE.md).
     image: mcr.microsoft.com/playwright/mcp:v0.0.85
@@ -174,6 +197,8 @@ services:
     restart: unless-stopped
 
 networks:
+  # LibreChat and the note writer. The writer needs outbound SSH for Git.
+  capture:
   db:
     internal: true
   # Between librechat and playwright only. A regular bridge network (not internal): the browser

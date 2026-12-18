@@ -20,7 +20,7 @@
 # tag (see CLAUDE.md); patch-pwa.sh, patch-shift.sh, patch-timestamps.sh, patch-scroll-focus.sh,
 # patch-images.sh, patch-tool-images-run.sh, patch-gemini-order.sh, patch-websearch.sh,
 # patch-agents-servertools.sh, patch-anthropic-container.sh, patch-servertool-settled.sh,
-# patch-stt-debug.sh, patch-stt-keep.sh and patch-recorder.sh fail the build if the files they
+# patch-stt-debug.sh, patch-stt-keep.sh, patch-recorder.sh and patch-note-capture.sh fail the build if the files they
 # patch changed. The base image is multi-architecture (amd64 + arm64).
 FROM registry.librechat.ai/librechat-ai/librechat:v0.8.9
 
@@ -47,4 +47,7 @@ RUN set -eu; \
     sh /tmp/patch-stt-keep.sh /app/api/server/services/Files/Audio/STTService.js; \
     chown node:node /app/api/server/services/Files/Audio/STTService.js; \
     rm /tmp/patch-pwa.sh /tmp/patch-shift.sh /tmp/patch-timestamps.sh /tmp/patch-scroll-focus.sh /tmp/patch-images.sh /tmp/patch-tool-images-run.sh /tmp/patch-gemini-order.sh /tmp/patch-websearch.sh /tmp/patch-agents-servertools.sh /tmp/patch-anthropic-container.sh /tmp/patch-servertool-settled.sh /tmp/patch-stt-debug.sh /tmp/patch-stt-keep.sh /tmp/patch-recorder.sh
+COPY note-capture.js /app/api/server/services/ParleyNoteCapture.js
+COPY patch-note-capture.sh /tmp/
+RUN sh /tmp/patch-note-capture.sh /app && rm /tmp/patch-note-capture.sh
 USER node

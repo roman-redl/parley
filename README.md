@@ -1,6 +1,6 @@
 # parley
 
-A personal Poe-like service on a VPS: a chat interface with several models, voice input and bots that can reach files and a terminal. The repository holds only configs, no code.
+A personal Poe-like service on a VPS: a chat interface with several models, voice input and bots that can reach files and a terminal. The repository includes the deployment configuration, LibreChat patches and an optional note writer.
 
 The chat interface is LibreChat, running on one VPS. Login is by password, without two-factor authentication.
 
@@ -15,11 +15,12 @@ The chat interface is LibreChat, running on one VPS. Login is by password, witho
 | `librechat` | built from `./librechat` on top of `registry.librechat.ai/librechat-ai/librechat:v0.8.9` | `parley-librechat:3080` on the Caddy network, `127.0.0.1:3080` | chat interface, bots |
 | `mongodb` | `mongo:8.0.20` | internal | LibreChat database, no authentication and no ports exposed |
 | `tools` | built from `./tools` | internal, `8000` (`/mcp`) | MCP server: DesktopCommander behind supergateway |
+| `note-capture` | built from `./note-capture` | internal, `8001` | optional Git-backed note writer |
 | `playwright` | `mcr.microsoft.com/playwright/mcp:v0.0.85` | internal, `8931` (`/mcp`) | MCP server: headless Chromium (Playwright MCP) |
 
 Caddy runs in a container of the selfhost-music compose project and proxies to `parley-librechat:3080` over the shared `CADDY_NETWORK` network (default `selfhost-music_default`). The port on the host's `127.0.0.1` exists only for access through an ssh tunnel.
 
-The `librechat` image is derived from the official one (`librechat/Dockerfile`) and carries fourteen build-time patches, one script per patch in `librechat/`:
+The `librechat` image is derived from the official one (`librechat/Dockerfile`) and carries fifteen build-time patches, one script per patch in `librechat/`:
 
 | Script | What it changes (file in the image) | Why | Upstream / when to drop |
 | --- | --- | --- | --- |
@@ -37,6 +38,7 @@ The `librechat` image is derived from the official one (`librechat/Dockerfile`) 
 | `patch-stt-debug.sh` | `api/server/services/Files/Audio/STTService.js` (`sttRequest`) | Diagnostics for speech-to-text requests that intermittently fail with HTTP 400. LibreChat logs only the status and the browser gets a bare 500; the patch logs one `[STT debug] ok` line per success (mimetype, size, original name, language, transcript length; no transcript) and one `[STT debug] failed` line per failure (provider, HTTP status, the OpenAI error body cut to 1000 characters, message, mimetype, size, original name, language). The audio of a failed request is saved to `data/librechat/logs/stt-failed/` on the host (mounted at `/app/logs`) as `<timestamp>-<bytes>.<extension>` and kept 7 days; saving never fails the request, and the original error is rethrown as before | Temporary diagnostic, not an upstream bug fix. The cause of the 400 was found (an orphaned dictation recorder, fixed by `patch-recorder.sh`); the patch stays to confirm that fix in real use. Remove it together with `patch-recorder.sh` when upgrading to a LibreChat release with LibreChat-AI/LibreChat#19159 and #19161 (script, its Dockerfile lines except the `chown` of `STTService.js`, which `patch-stt-keep.sh` also needs, and this row) |
 | `patch-stt-keep.sh` | `api/server/services/Files/Audio/STTService.js` (`sttRequest`) | The text of every successful speech-to-text transcription is kept on the server for 7 days. The browser gets the transcript only in the response of the request; when it never arrives (the phone was locked during a long dictation and the browser suspended the tab), the transcription is paid for and the text is lost. Before the transcript is returned, a non-empty one is written to `data/librechat/logs/stt-ok/` on the host (mounted at `/app/logs`) as `<UTC timestamp>-<audio bytes>.txt` (UTF-8, `:` in the timestamp replaced by `-`), one `[STT keep] saved transcript to <path>` line is logged (the container path under `/app/logs/stt-ok/`; the path only, never the text), and files older than 7 days are deleted from that directory. A failure is only logged as a `[STT keep]` warning and never changes the response. To recover a transcript, on the VPS in `/opt/parley`: `ls -t data/librechat/logs/stt-ok | head`, then `cat` the file of the right time. The patch inserts its block before the `return` line that `patch-stt-debug.sh` also anchors on and leaves that line unchanged, so the two patches apply in either order | Own permanent feature, not an upstream bug fix: no upstream release replaces it. Keep it (and the `chown` of `STTService.js` in the Dockerfile) when `patch-stt-debug.sh` is removed |
 | `patch-recorder.sh` | `client/dist/index.html` (and the precompressed `.br`, `.gz`) | Pressing the microphone twice before the browser grants it (or cancelling during that wait) no longer breaks every later dictation. The client's `startRecording` is async and has no in-flight guard, so the second press created a second `MediaRecorder`; the first one kept recording forever (its stream tracks never stopped) and kept pushing chunks into the shared buffer, so each following take uploaded a blob that mixed the WebM data of two recorders (two EBML headers) and OpenAI answered `400 Audio file might be corrupted`. An inline script, run before the app bundle, replaces `window.MediaRecorder` with a subclass: `start()` stops every other recorder that is not inactive and the tracks of its stream (the orphaned microphone is released), and a superseded recorder delivers no more `dataavailable` and `stop` events to the page (listeners and `ondataavailable` / `onstop` are wrapped; `removeEventListener` still works). A single recorder behaves as before. The build checks that `<meta charset="utf-8" />` occurs once, before every other script. Known side effect, only on a double press with "Auto transcribe audio" on (off by default): the silence monitor stays on the stream of the first recorder, which the patch stops, so the valid second take ends after about 3 s of "silence" | Fixed upstream by LibreChat-AI/LibreChat#19159 and #19161 (merged 2026-11-30, not in a release yet); drop the patch after upgrading to a release with both |
+| `patch-note-capture.sh` | `api/server/routes/agents/chat.js`, `api/server/controllers/agents/client.js` | Routes the permitted account's note capture turns to the deterministic writer and sends the acknowledgement through normal chat persistence | Own feature. Check the chat route, completion and browser submission ID on each LibreChat upgrade |
 
 Every patch fails the build if its source text is not found exactly once, so an upgrade cannot skip one silently.
 
@@ -74,7 +76,7 @@ A bot's prompt is not stored here either: it is a `text` block of a note in the 
 - Read at the start. The instruction makes the bot read two files from the vault as the first action of a conversation, in one `read_multiple_files` call: the shared bot rules and the file of its own role. It reads them again whenever their full text is missing, that is after LibreChat has trimmed or summarized old tool results of a long conversation. Those texts become the bot's system prompt. Editing a prompt in Obsidian therefore takes effect without a redeploy: the `tools` container pulls the vault clone every minute, and the next conversation reads the new text. The instruction forbids answering before the files are read: with a softer wording ("read them if they are missing") some models answered a short first message without reading the role.
 - Substituted at deploy time. A `promptPrefix` line `@vault-text <path from the vault root>` is replaced by `assemble.py` with the `text` block of that note (the note must have exactly one). The role is then the system prompt itself: no model round is spent on reading it, and a bot without MCP servers sends no tool descriptions at all. An edit of such a role takes effect after `./deploy.sh` on the VPS, which recreates the container. This suits bots that must answer at once and whose roles rarely change. Such a role can still tell the bot to read the shared bot rules before its first tool use.
 
-A bot with `subagents` enabled and `allowSelf: false` gets a `subagent` tool with two types, the saved agents Researcher and General (section "The saved agents"). Each type has a variant per provider: an OpenAI bot lists `agent_ids: [agent_researcher_openai, agent_general_openai]`, a Google bot lists `[agent_researcher_google, agent_general_google]`. A subagent runs without the conversation history, and only its final text returns to the conversation. Search results, pages and file contents it reads therefore do not stay in the conversation and are not resent with every later request. A subagent cannot start subagents itself. When a bot uses which type is set by the shared bot rules in the vault (section ПОДАГЕНТЫ).
+A bot with `subagents` enabled and `allowSelf: false` gets a `subagent` tool with two types, the saved agents Researcher and General (section "The saved agents"). Choose the delegation provider explicitly with `agent_ids: [agent_researcher_openai, agent_general_openai]` or `[agent_researcher_google, agent_general_google]`. The bot and its subagents can use different providers. A subagent runs without the conversation history, and only its final text returns to the conversation. Search results, pages and file contents it reads therefore do not stay in the conversation and are not resent with every later request. A subagent cannot start subagents itself. When a bot uses which type is set by the shared bot rules in the vault (section ПОДАГЕНТЫ).
 
 Web search is the provider's native tool (`web_search: true` in the preset), not LibreChat's own web search, which would replace it and is not configured. `interface.webSearch` is nevertheless `true`: it grants the roles the web search permission, and without it LibreChat silently strips the native tool too. The web search button in the chat starts LibreChat's own search; leave it off. LibreChat 0.8.9 has price and context window data for `gemini-4-hydrogen` (window 1,048,576 tokens, output limit 65,536, $1.5 input / $7.5 output / $0.075 cached input per million tokens) but none for `gemini-4-neon` (window 1,048,576 tokens, output limit 65,536 by the Gemini API): a preset on Neon sets `maxContextTokens` and `maxOutputTokens` explicitly (otherwise the window becomes 1,024 tokens), and spending on Neon is counted at the generic "gemini" rate, cached input tokens included at the full input price. The sources of the native search of Gemini are not shown in the UI.
 
@@ -94,11 +96,23 @@ A new bot is a new item in the bots file (with its role note in the vault), then
 ./deploy.sh
 ```
 
+## Note capture
+
+The optional note writer uses text submitted through LibreChat, including text from its existing speech-to-text service. The note capture patch bypasses model generation, summaries and title generation for this endpoint. A network retry keeps its submission ID, while regenerating an answer leaves Git untouched. The writer returns its acknowledgement after pushing a commit.
+
+In `.env`, set `NOTE_CAPTURE_USER_ID` to the permitted LibreChat account's MongoDB ID, choose a shared `NOTE_CAPTURE_API_KEY` of at least 32 characters, and set the repository-relative `NOTE_CAPTURE_INBOX` Markdown path and `NOTE_CAPTURE_TRANSCRIPTS_DIR`. The clock uses `NOTE_CAPTURE_TIME_ZONE` (default `Europe/Minsk`). The private preset uses endpoint `Note Capture`, model `note-capture` and a nonempty `promptPrefix` for the config assembler. It needs no tools.
+
+The source clone defaults to `NOTES_DIR`. The service uses its tracked branch and corresponding remote, mounts the clone read-only, and uses the notebook's SSH key, config and known hosts from `TOOLS_SSH_DIR`. It creates each update in a temporary Git index and retries a concurrent push from the newer remote tip. Commits record the submission ID's hash to deduplicate retries. The internal HTTP service uses the shared bearer token and has no published port.
+
+The phrases «для блога», «это в блог», «в блог» and «в расшифровки» route a message to a dated standalone transcript when they appear as a separate phrase at either end. Other messages go to the inbox after any Markdown front matter. The writer preserves the text and internal line breaks it receives. LibreChat trims whitespace at the edges of the entire composer submission.
+
+Run `cd note-capture && python3 -B -m unittest -v` to check the writer with disposable Git repositories. For a live chat test, set `NOTE_CAPTURE_SOURCE_DIR` to a separate clone tracking an isolated writable remote, set `NOTE_CAPTURE_TEST_REMOTE` to that remote's exact URL, and temporarily allow the account used by `test/run.sh`. Recreate both containers on the VPS with `docker compose up -d --force-recreate note-capture librechat`. From the local repository root, run `./test/run.sh <spec> @<textfile>` (see “Testing the bots”) and inspect the test remote. The harness marks these requests as tests and the writer requires both the fetch and push URL to match `NOTE_CAPTURE_TEST_REMOTE` before writing. Restore the production values and repeat the same recreation command.
+
 ## The saved agents
 
-Two types of saved LibreChat agents are the only subagent types of the bots: Researcher and General. Each type exists in two variants, one per provider of the calling bot: `agent_researcher_openai` and `agent_general_openai` for the OpenAI bots, `agent_researcher_google` and `agent_general_google` for the Google bots. Their definitions live in this repository and a script writes them into the LibreChat database, so they are reviewed and versioned like the rest of the config. The two variants of a type share the description, the tools, `recursion_limit` 150 and the prompt; they differ in the provider and the model parameters, because the preset of the calling bot is not passed to a subagent. `recursion_limit` is the step limit of a subagent: 3 graph steps are one model turn, so 150 gives a subagent 50 turns (the bots themselves keep the 75 of `endpoints.agents.recursionLimit` in `librechat.base.yaml`, about 25 rounds of tool calls before the step-budget hook). Tests showed 25 turns are too few: a subagent that runs out of turns loses its whole result silently. The prompts keep a soft budget of 33 tool calls (LibreChat warns only the main agent before its limit, so the prompt is the only signal a subagent gets to stop and return what it found).
+Two types of saved LibreChat agents are the only subagent types of the bots: Researcher and General. Each type exists in two variants, selected in the calling bot’s `agent_ids`: `agent_researcher_openai` and `agent_general_openai` for OpenAI delegation, `agent_researcher_google` and `agent_general_google` for Google delegation. Their definitions live in this repository and a script writes them into the LibreChat database, so they are reviewed and versioned like the rest of the config. The two variants of a type share the description, the tools, `recursion_limit` 150 and the prompt; they differ in the provider and the model parameters, because the preset of the calling bot is not passed to a subagent. `recursion_limit` is the step limit of a subagent: 3 graph steps are one model turn, so 150 gives a subagent 50 turns (the bots themselves keep the 75 of `endpoints.agents.recursionLimit` in `librechat.base.yaml`, about 25 rounds of tool calls before the step-budget hook). Tests showed 25 turns are too few: a subagent that runs out of turns loses its whole result silently. The prompts keep a soft budget of 33 tool calls (LibreChat warns only the main agent before its limit, so the prompt is the only signal a subagent gets to stop and return what it found).
 
-- The OpenAI variants run on `gpt-6.2-sol` through the Responses API with `reasoning_effort: medium`, native web search (`web_search: true`) and a context cap of 550,000 tokens.
+- The OpenAI variants run on `gpt-6.2-sol` through the Responses API with `reasoning_effort: medium` for Researcher and `reasoning_effort: high` for General, native web search (`web_search: true`) and a context cap of 550,000 tokens.
 - The Google variants run on `gemini-4-hydrogen`, thinking level `medium`, with Google Search grounding (`web_search: true`). `maxContextTokens` (550,000) and `maxOutputTokens` (32,768) are set explicitly: they cap the history sent and the length of a reply below the model's own limits (window 1,048,576 tokens, output 65,536, both known to LibreChat 0.8.9).
 
 | Agent | For | Tools |
@@ -277,10 +291,12 @@ SRC=<erudit-bot dir>/.env
 
 Set `OPENAI_API_KEY` in `.env` for the OpenAI chat bots. Use a project with data sharing turned off for private conversations, files and tool results. The same project can serve speech and chat if the key has access to both APIs.
 
+Set `OPENAI_PRACTICE_API_KEY` for the `Practice` custom endpoint in `librechat.base.yaml`. Only presets configured with that endpoint use it by default. It can be a key from the same private project. If a project shares data, its traffic may include chat history, instructions and tool results. Start a separate conversation for these presets. Switching a private conversation to this endpoint may send the earlier messages too. The built-in OpenAI endpoint and its saved agents still use `OPENAI_API_KEY`.
+
 Both commands replace the existing lines, so running them again does not create duplicates. Check without printing the values — each line must output `1`:
 
 ```bash
-for k in ANTHROPIC_API_KEY OPENAI_API_KEY OPENAI_STT_API_KEY GOOGLE_KEY; do echo "$k $(grep -c "^$k=." .env)"; done
+for k in ANTHROPIC_API_KEY OPENAI_API_KEY OPENAI_PRACTICE_API_KEY OPENAI_STT_API_KEY GOOGLE_KEY; do echo "$k $(grep -c "^$k=." .env)"; done
 ```
 
 Chat and speech use separate environment variables. Keep data sharing off for voice recordings.
@@ -343,7 +359,7 @@ If the pull changed `agents/`, `deploy.sh` prints a reminder; apply the saved ag
 docker compose exec -T librechat node /app/parley-agents/apply.js
 ```
 
-After a change of `.env` alone (a model list, a key), recreate LibreChat explicitly:
+After a change of `NOTE_CAPTURE_*` settings, recreate both services as described in “Note capture”. For other `.env` changes limited to LibreChat, recreate it explicitly.
 
 ```bash
 docker compose up -d --force-recreate librechat
@@ -355,7 +371,9 @@ Logs of all containers are rotated by Docker (3 files of 10 MB each per containe
 
 ## Adding a model
 
-Append the model name to `ANTHROPIC_MODELS`, `GOOGLE_MODELS` or `OPENAI_MODELS` in `.env` on the VPS, then recreate the container: `docker compose up -d --force-recreate librechat`. A bot's model must stay in the matching `*_MODELS` list: otherwise LibreChat silently substitutes the first model of the list (the models of the saved agents as well: `apply.js` checks them against `OPENAI_MODELS` and `GOOGLE_MODELS`). The `.env.example` template lists the models used so far; an existing `.env` on the VPS is updated by hand. A model unknown to the installed LibreChat version (`gemini-4-neon` in 0.8.9) needs `maxContextTokens` in the bot preset; otherwise the context window falls back to 1,024 tokens.
+For a custom endpoint, edit `models.default` in its `endpoints.custom` entry in `librechat.base.yaml` and run `./deploy.sh` on the VPS.
+
+For a built-in endpoint, append the model name to `ANTHROPIC_MODELS`, `GOOGLE_MODELS` or `OPENAI_MODELS` in `.env` on the VPS, then recreate the container: `docker compose up -d --force-recreate librechat`. A bot's model must stay in the matching `*_MODELS` list: otherwise LibreChat silently substitutes the first model of the list (the models of the saved agents as well: `apply.js` checks them against `OPENAI_MODELS` and `GOOGLE_MODELS`). The `.env.example` template lists the models used so far; an existing `.env` on the VPS is updated by hand. A model unknown to the installed LibreChat version (`gemini-4-neon` in 0.8.9) needs `maxContextTokens` in the bot preset; otherwise the context window falls back to 1,024 tokens.
 
 ## Testing the bots
 
@@ -399,7 +417,7 @@ The first turn prints `conversationId` and `responseMessageId`; the follow-up ta
 
 Notes:
 
-- Every run spends real API money; a long Researcher run costs about $1.
+- Model calls use paid APIs. Text-only note capture tests make no model calls.
 - LibreChat limits logins (about 7 per 5 minutes). `chat.mjs` caches the token in the container (`/tmp/parley-token`) and logs in again only on a 401.
 - The browser (Playwright MCP) gets a separate session per chat request, so browser scenarios in different conversations can run at the same time; within one turn the bot and its subagents share one session.
 - The test conversations stay under the test user; they are not visible to the owner's account.

@@ -109,6 +109,25 @@ endpoints:
     maxToolResultChars: 500000
   google:
     maxToolResultChars: 500000
+  custom:
+    # A separate project key for selected presets. Keep search, voice input and
+    # the saved agents on their own endpoints.
+    - name: "Practice"
+      baseURL: "https://api.openai.com/v1"
+      apiKey: "${OPENAI_PRACTICE_API_KEY}"
+      models:
+        default: ["gpt-6.1-sol"]
+        fetch: false
+      titleConvo: false
+    - name: "Note Capture"
+      # A patched chat client calls the writer directly. This placeholder endpoint
+      # has no working model routes, even if another LibreChat flow selects it.
+      baseURL: "http://note-capture:8001/v1"
+      apiKey: "unused"
+      models:
+        default: ["note-capture"]
+        fetch: false
+      titleConvo: false
   # Step limit of one reply (default 50). The main agent gets this many graph steps (a round of
   # tool calls costs 2, and from 3 rounds before the end it is told to converge). A subagent gets
   # floor(its limit / 3) model turns (3 graph steps = one turn) and loses its whole result when it

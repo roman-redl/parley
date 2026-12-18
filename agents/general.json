@@ -48,7 +48,7 @@
       "model_parameters": {
         "model": "gpt-6.2-sol",
         "useResponsesApi": true,
-        "reasoning_effort": "medium",
+        "reasoning_effort": "high",
         "web_search": true,
         "maxContextTokens": 550000
       }

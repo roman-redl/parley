@@ -185,6 +185,7 @@ const body = {
   conversationId: args.conv || null,
   parentMessageId: args.parent || ROOT_PARENT,
   messageId: crypto.randomUUID(),
+  clientRequestId: crypto.randomUUID(),
   isCreatedByUser: true, sender: 'User',
 };
 if (files.length || docFiles.length) {
@@ -196,8 +197,13 @@ if (files.length || docFiles.length) {
     ...docFiles.map(docBodyEntry),
   ];
 }
-const post = await api('/api/agents/chat/' + endpoint, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+const post = await api('/api/agents/chat/' + encodeURIComponent(endpoint), {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/json',
+    ...(endpoint === 'Note Capture' && { 'X-Parley-Note-Capture-Test': '1' }),
+  },
+  body: JSON.stringify(body),
 });
 const postText = await post.text();
 if (!post.ok) die(`POST chat failed: HTTP ${post.status} ${postText.slice(0, 500)}`);
