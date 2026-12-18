@@ -47,7 +47,7 @@ RUN set -eu; \
     sh /tmp/patch-stt-keep.sh /app/api/server/services/Files/Audio/STTService.js; \
     chown node:node /app/api/server/services/Files/Audio/STTService.js; \
     rm /tmp/patch-pwa.sh /tmp/patch-shift.sh /tmp/patch-timestamps.sh /tmp/patch-scroll-focus.sh /tmp/patch-images.sh /tmp/patch-tool-images-run.sh /tmp/patch-gemini-order.sh /tmp/patch-websearch.sh /tmp/patch-agents-servertools.sh /tmp/patch-anthropic-container.sh /tmp/patch-servertool-settled.sh /tmp/patch-stt-debug.sh /tmp/patch-stt-keep.sh /tmp/patch-recorder.sh
-COPY note-capture.js /app/api/server/services/ParleyNoteCapture.js
+COPY --chmod=0644 note-capture.js /app/api/server/services/ParleyNoteCapture.js
 COPY patch-note-capture.sh /tmp/
 RUN sh /tmp/patch-note-capture.sh /app && rm /tmp/patch-note-capture.sh
 USER node
