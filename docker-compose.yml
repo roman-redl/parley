@@ -131,7 +131,7 @@ services:
     restart: unless-stopped
 
   playwright:
-    # Official image, linux/arm64 included. Version is pinned; upgrades are deliberate (CLAUDE.md).
+    # Official image, linux/arm64 included. Version is pinned; upgrades are deliberate (AGENTS.md).
     image: mcr.microsoft.com/playwright/mcp:v0.0.85
     # The image already runs headless chromium with --no-sandbox. Added flags:
     #   --host/--port           streamable HTTP MCP at http://playwright:8931/mcp;

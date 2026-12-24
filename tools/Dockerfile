@@ -13,7 +13,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git openssh-client ca-certificates ripgrep python3 curl poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# Versions are pinned; upgrades are deliberate (see CLAUDE.md).
+# Versions are pinned; upgrades are deliberate (see AGENTS.md).
 RUN npm install -g --ignore-scripts \
     @wonderwhy-er/desktop-commander@0.3.3 \
     supergateway@4.2.2 \

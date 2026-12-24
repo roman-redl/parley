@@ -1,4 +1,4 @@
-# CLAUDE.md — parley
+# AGENTS.md — parley
 
 Config repository of a personal "Poe" on a VPS: Docker Compose, the LibreChat config and patches, deployment scripts, the tools container (`tools/`), the note writer (`note-capture/`), and the definitions of the saved agents Researcher and General (`agents/`). Architecture and deployment are described in [README.md](README.md).
 
@@ -30,4 +30,4 @@ Documentation and comments are in English (the repository is public). Instructio
 
 On the VPS: `./deploy.sh` in `/opt/parley` (README, "Updating and redeploying"): it pulls this repository, the notes clone and the clone with the bots file, builds `librechat.yaml`, runs `docker compose up -d --build --remove-orphans` and recreates LibreChat when it runs with an older config, which interrupts the conversations in progress. An edit of a role that is substituted at deploy time needs the same `./deploy.sh`; `--no-pull` skips the pulls and deploys what is on the VPS. `data/web` must belong to the deploying user (if Docker created it as root, `sudo chown "$(id -u):$(id -g)" data/web`). If `agents/` changed, or a new user was created (they get view access to the agents only from this run), `docker compose exec -T librechat node /app/parley-agents/apply.js` after it (takes effect at once, no restart). Files on the VPS are not edited by hand, except `.env`. The Caddy route is configured by the administrator in selfhost-music: Caddy proxies to `parley-librechat:3080` over the shared `CADDY_NETWORK` network.
 
-Further rules come from the root CLAUDE.md of the personal projects.
+Further rules come from the root AGENTS.md of the personal projects.

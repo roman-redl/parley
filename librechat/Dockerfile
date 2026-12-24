@@ -17,7 +17,7 @@
 # longer left running when the microphone button is pressed twice before the browser answers (it
 # corrupted every later dictation upload).
 # The LibreChat version is pinned in the FROM tag: an upgrade is a deliberate change of this
-# tag (see CLAUDE.md); patch-pwa.sh, patch-shift.sh, patch-timestamps.sh, patch-scroll-focus.sh,
+# tag (see AGENTS.md); patch-pwa.sh, patch-shift.sh, patch-timestamps.sh, patch-scroll-focus.sh,
 # patch-images.sh, patch-tool-images-run.sh, patch-gemini-order.sh, patch-websearch.sh,
 # patch-agents-servertools.sh, patch-anthropic-container.sh, patch-servertool-settled.sh,
 # patch-stt-debug.sh, patch-stt-keep.sh, patch-recorder.sh and patch-note-capture.sh fail the build if the files they
